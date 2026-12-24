@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DSE Training Mode</title>
+<meta name="claude:search" content="A Bengali paper trading practice app for the Dhaka Stock Exchange. You buy and sell with 100,000 taka of virtual money, set a stop loss and target, and keep a trade journal. Prices are typed in by hand.">
+<style>
+:root{--bg:#eef2f1;--card:#fff;--ink:#14302b;--mute:#5b6f6b;--line:#cbd8d4;--acc:#0b6e5f;--on:#fff;--bad:#b3261e;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f1c1a;--card:#172826;--ink:#e4efec;--mute:#99afaa;--line:#2d4440;--acc:#4fc3a8;--on:#062019;--bad:#ff8a80;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#0f1c1a;--card:#172826;--ink:#e4efec;--mute:#99afaa;--line:#2d4440;--acc:#4fc3a8;--on:#062019;--bad:#ff8a80;color-scheme:dark}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Hind Siliguri",system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1{font-size:1.2rem;margin:0}h2{font-size:1.05rem;margin:24px 0 8px}
+.total{font-size:2.3rem;font-weight:700;font-variant-numeric:tabular-nums}
+.box{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px;margin-bottom:8px}
+.g{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+label{display:block;font-size:.85rem;color:var(--mute)}
+input{width:100%;font:inherit;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+button{font:inherit;font-weight:600;padding:9px;border:1px solid var(--acc);border-radius:6px;background:var(--acc);color:var(--on);cursor:pointer}
+button.alt{background:none;color:var(--acc)}
+.bad{color:var(--bad)}.good{color:var(--acc)}.mute{color:var(--mute);font-size:.85rem}
+#msg{min-height:1.6em;margin:8px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>DSE Training Mode</h1>
+<div class="total" id="total"></div>
+<div id="sum" class="mute"></div>
+<div id="upd" class="mute">দাম sync হয়নি। নিজে বসান।</div>
+
+<h2>কেনা বা বেচা</h2>
+<div class="box">
+<div class="g">
+<label>Trading code<input id="s" autocomplete="off"></label>
+<label>সংখ্যা<input id="q" type="number" min="1" step="1"></label>
+<label>প্রতি শেয়ারের দাম<input id="p" type="number" min="0" step="0.1"></label>
+<label>Commission %<input id="r" type="number" min="0" step="0.05"></label>
+<label>Stop loss (কেনার সময়)<input id="sl" type="number" min="0" step="0.1"></label>
+<label>Target (কেনার সময়)<input id="tg" type="number" min="0" step="0.1"></label>
+</div>
+<label>কেন কিনছেন বা বেচছেন<input id="why"></label>
+<div id="msg" role="status"></div>
+<div class="g"><button id="buy">Buy</button><button id="sell" class="alt">Sell</button></div>
+</div>
+
+<h2>আমার শেয়ার</h2>
+<div id="hold"></div>
+<h2>Trade journal</h2>
+<div id="log"></div>
+<p class="mute">এটা অনুশীলন, আসল টাকা নয়। Sync না হলে দাম নিজে বসাতে হয়। হিসাব শুধু এই browser-এ থাকে।</p>
+<button id="reset" class="alt">সব মুছে নতুন করে শুরু</button>
+</main>
+<script>
+const $=id=>document.getElementById(id),START=100000,KEY='dse-train';
+const fresh=()=>({cash:START,rate:0.5,t:[],px:{}});
+let S=fresh(),armed='',wipe=false;
+try{const v=JSON.parse(localStorage.getItem(KEY));if(v&&v.t)S=v}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){say('Browser-এ save হয়নি।',1)}};
+const tk=n=>'৳'+n.toLocaleString('en-IN',{maximumFractionDigits:2});
+const esc=x=>String(x).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const today=()=>new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Dhaka'});
+const say=(m,bad)=>{$('msg').textContent=m;$('msg').className=bad?'bad':'good'};
+
+function holdings(){
+  const h={};
+  for(const x of S.t){
+    const a=h[x.s]||(h[x.s]={q:0,cost:0,sl:0,tg:0});
+    if(x.side==='Buy'){a.q+=x.q;a.cost+=x.q*x.p+x.fee;a.sl=x.sl;a.tg=x.tg}
+    else{a.cost-=a.cost/a.q*x.q;a.q-=x.q}
+  }
+  for(const k in h)if(!h[k].q)delete h[k];
+  return h;
+}
+const equity=h=>S.cash+Object.keys(h).reduce((n,k)=>n+h[k].q*S.px[k],0);
+
+function trade(side){
+  const s=$('s').value.trim().toUpperCase(),q=+$('q').value,p=+$('p').value,r=+$('r').value,
+    sl=+$('sl').value,tg=+$('tg').value,why=$('why').value.trim();
+  if(!s||!Number.isInteger(q)||q<1||!(p>0)||r<0)return say('Trading code, পূর্ণ সংখ্যা ও দাম ঠিকভাবে লিখুন।',1);
+  if(!why)return say('কারণ লিখুন। কারণ ছাড়া trade নয়।',1);
+  const h=holdings(),fee=q*p*r/100,x={d:today(),side,s,q,p,fee,why};
+  if(side==='Buy'){
+    if(!(sl>0&&sl<p&&tg>p))return say('Stop loss দামের নিচে আর target দামের ওপরে দিন।',1);
+    if(q*p+fee>S.cash)return say('Virtual balance-এ এত টাকা নেই।',1);
+    const old=h[s]?h[s].q:0,risk=(old+q)*(p-sl),limit=equity(h)*0.02,sig=[s,q,p,sl].join();
+    if(risk>limit&&armed!==sig){armed=sig;return say('সতর্কতা: ঝুঁকি '+tk(risk)+', যা মোট টাকার ২%-এর বেশি। তবুও কিনতে আবার Buy চাপুন।',1)}
+    x.sl=sl;x.tg=tg;S.cash-=q*p+fee;
+  }else{
+    const a=h[s],locked=S.t.filter(t=>t.s===s&&t.side==='Buy'&&t.d===today()).reduce((n,t)=>n+t.q,0);
+    if(!a||q>a.q-locked)return say('বেচার মতো এত শেয়ার নেই। আজ কেনা শেয়ার আজ বেচা যায় না।',1);
+    x.pl=q*p-fee-a.cost/a.q*q;S.cash+=q*p-fee;
+  }
+  armed='';S.rate=r;S.px[s]=p;S.t.push(x);
+  say(side+' হয়েছে: '+s+' × '+q);
+  for(const i of ['q','sl','tg','why'])$(i).value='';
+  save();draw();
+}
+
+function draw(){
+  const h=holdings(),e=equity(h),d=e-START;
+  $('total').textContent=tk(e);
+  $('sum').innerHTML='হাতে নগদ '+tk(S.cash)+'<br><span class="'+(d<0?'bad':'good')+'">শুরু থেকে '+(d<0?'ক্ষতি ':'লাভ ')+tk(Math.abs(d))+'</span>';
+  $('hold').innerHTML=Object.keys(h).map(k=>{
+    const a=h[k],px=S.px[k],pl=a.q*px-a.cost;
+    const note=px<=a.sl?'<div class="bad">Stop loss ছুঁয়েছে। Plan অনুযায়ী বেচার কথা ভাবুন।</div>':px>=a.tg?'<div class="good">Target ছুঁয়েছে। লাভ তোলার কথা ভাবুন।</div>':'';
+    return '<div class="box"><b>'+esc(k)+'</b> × '+a.q+' <span class="'+(pl<0?'bad':'good')+'">'+(pl<0?'−':'+')+tk(Math.abs(pl))+'</span><div class="mute">গড় খরচ '+tk(a.cost/a.q)+', stop '+a.sl+', target '+a.tg+'</div><label>আজকের দাম<input type="number" step="0.1" data-k="'+esc(k)+'" value="'+px+'"></label>'+note+'</div>';
+  }).join('')||'<p class="mute">এখনও কোনো শেয়ার নেই। ওপরের ঘরে প্রথম Buy দিন।</p>';
+  $('log').innerHTML=S.t.slice().reverse().map(x=>'<div class="box"><b>'+x.side+' '+esc(x.s)+'</b> '+x.q+' × '+tk(x.p)+(x.pl===undefined?'':' <span class="'+(x.pl<0?'bad':'good')+'">ফল '+tk(x.pl)+'</span>')+'<div class="mute">'+x.d+', '+esc(x.why)+'</div></div>').join('')||'<p class="mute">Trade করলে এখানে জমা হবে।</p>';
+}
+
+$('buy').onclick=()=>trade('Buy');
+$('sell').onclick=()=>trade('Sell');
+$('hold').onchange=ev=>{const k=ev.target.dataset.k,v=+ev.target.value;if(k&&v>0){S.px[k]=v;save()}draw()};
+$('reset').onclick=()=>{
+  if(!wipe){wipe=true;$('reset').textContent='নিশ্চিত? মুছতে আবার চাপুন';return}
+  wipe=false;$('reset').textContent='সব মুছে নতুন করে শুরু';S=fresh();save();$('r').value=S.rate;draw();
+};
+$('r').value=S.rate;draw();
+
+let DSE={};
+$('s').onchange=()=>{const v=DSE[$('s').value.trim().toUpperCase()];$('p').value=v||''};
+fetch('prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+  DSE=d.prices;
+  for(const k in holdings())if(DSE[k])S.px[k]=DSE[k];
+  $('upd').textContent='শেষ update: '+d.updated;
+  save();draw();
+}).catch(()=>{});
+</script>
+</body>
+</html>
