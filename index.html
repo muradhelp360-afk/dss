@@ -32,6 +32,9 @@ button.alt{background:none;color:var(--acc)}
 <div id="sum" class="mute"></div>
 <div id="upd" class="mute">দাম sync হয়নি। নিজে বসান।</div>
 
+<h2>আজকের signal</h2>
+<div id="stats" class="box mute">Signal এখনও আসেনি।</div>
+<div id="top"></div>
 <h2>কেনা বা বেচা</h2>
 <div class="box">
 <div class="g">
@@ -43,6 +46,7 @@ button.alt{background:none;color:var(--acc)}
 <label>Target (কেনার সময়)<input id="tg" type="number" min="0" step="0.1"></label>
 </div>
 <label>কেন কিনছেন বা বেচছেন<input id="why"></label>
+<div id="info" class="mute"></div>
 <div id="msg" role="status"></div>
 <div class="g"><button id="buy">Buy</button><button id="sell" class="alt">Sell</button></div>
 </div>
@@ -121,13 +125,28 @@ $('reset').onclick=()=>{
 };
 $('r').value=S.rate;draw();
 
-let DSE={};
-$('s').onchange=()=>{const v=DSE[$('s').value.trim().toUpperCase()];$('p').value=v||''};
+let DSE={},SIG={};
+const NAME={buy:'কেনা যেতে পারে',sell:'বিক্রি / দূরে থাকুন',wait:'অপেক্ষা',avoid:'এড়িয়ে চলুন (লেনদেন কম)'};
+const line=k=>{const x=SIG[k];return x?'<b>'+esc(k)+': '+NAME[x.sig]+'</b> (score '+x.score+')<br>'+esc(x.why):''};
+function showSignals(st){
+  if(!st)return;
+  $('stats').innerHTML='অতীত পরীক্ষা ('+st.from+' থেকে, '+st.n+'টি trade): লাভ হয়েছে '+st.win+'% বার। গড় ফল '+st.avg+'% (লাভে '+st.gain+'%, ক্ষতিতে '+st.loss+'%)। বাছবিচার ছাড়া কিনলে গড় '+st.base+'%। '+(st.avg>0&&st.avg>st.base?'অতীতে নিয়মটি এগিয়ে ছিল, ভবিষ্যতের নিশ্চয়তা নয়।':'<b class="bad">এই নিয়ম অতীতে সুবিধা দেয়নি। এটা ধরে টাকা খাটাবেন না।</b>');
+  const top=Object.keys(SIG).filter(k=>SIG[k].sig==='buy').sort((a,b)=>SIG[b].score-SIG[a].score).slice(0,8);
+  $('top').innerHTML=top.map(k=>'<div class="box">'+line(k)+'<div class="mute">দাম '+tk(DSE[k]||0)+', stop '+((DSE[k]||0)*0.92).toFixed(1)+', target '+((DSE[k]||0)*1.16).toFixed(1)+'</div></div>').join('')||'<p class="mute">আজ কোনো শেয়ার শর্ত পূরণ করেনি। না কেনাও একটা সিদ্ধান্ত।</p>';
+}
+function showMine(){
+  for(const box of $('hold').children){
+    const i=box.querySelector('input');
+    if(i&&SIG[i.dataset.k])box.insertAdjacentHTML('beforeend','<div class="mute">'+line(i.dataset.k)+'</div>');
+  }
+}
+const base=draw;draw=()=>{base();showMine()};
+$('s').onchange=()=>{const v=DSE[$('s').value.trim().toUpperCase()];$('p').value=v||'';$('info').innerHTML=line($('s').value.trim().toUpperCase())};
 fetch('https://raw.githubusercontent.com/muradhelp360-afk/dss/main/prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
-  DSE=d.prices;
+  DSE=d.prices;SIG=d.signals||{};
   for(const k in holdings())if(DSE[k])S.px[k]=DSE[k];
   $('upd').textContent='শেষ update: '+d.updated;
-  save();draw();
+  save();showSignals(d.stats);draw();
 }).catch(()=>{});
 </script>
 </body>
