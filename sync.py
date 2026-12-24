@@ -38,6 +38,7 @@ def analyse():
         tests = [c > s50, s20 > s50, rsi.between(45, 70), g.volume > vol, c > c.shift(20)]
         buy = tests[0] & tests[1] & tests[2] & tests[3] & liquid
         free = [0, 0]
+        first = len(trades)
         for i in range(50, len(g) - 21):
             for k, (ok, out) in enumerate(((buy[i], trades), (liquid[i], base))):
                 if ok and i >= free[k]:
@@ -57,7 +58,22 @@ def analyse():
                ("trend ঊর্ধ্বমুখী" if tests[1][n] else "trend দুর্বল"),
                f"RSI {rsi[n]:.0f}" if rsi[n] == rsi[n] else "RSI নেই",
                ("volume বেশি" if tests[3][n] else "volume কম")]
-        signals[str(sym).upper()] = {"sig": sig, "score": score, "why": ", ".join(why)}
+        own = trades[first:]
+        year = c.tail(240)
+
+        def change(days):
+            return round(float(c[n] / c[n - days] - 1) * 100, 1)
+
+        signals[str(sym).upper()] = {
+            "sig": sig, "score": score, "why": ", ".join(why),
+            "d": {"c": [float(x) for x in c.tail(90)],
+                  "s20": round(float(s20[n]), 1), "s50": round(float(s50[n]), 1),
+                  "hi": float(year.max()), "lo": float(year.min()),
+                  "sup": float(c.tail(20).min()), "res": float(c.tail(20).max()),
+                  "w": change(5), "m": change(21), "q": change(63),
+                  "vol": round(float(g.volume[n] / vol[n]), 1) if vol[n] else 0,
+                  "n": len(own), "win": sum(1 for t in own if t > 0),
+                  "avg": round(float(sum(own) / len(own)), 1) if own else 0}}
 
     def mean(x):
         return round(sum(x) / len(x), 2) if x else 0

@@ -35,6 +35,8 @@ button.alt{background:none;color:var(--acc)}
 <h2>আজকের signal</h2>
 <div id="stats" class="box mute">Signal এখনও আসেনি।</div>
 <div id="top"></div>
+<h2>শেয়ার বিশ্লেষণ</h2>
+<div class="box"><label>Trading code লিখুন<input id="find" autocomplete="off" placeholder="GP"></label><div id="deep"></div></div>
 <h2>কেনা বা বেচা</h2>
 <div class="box">
 <div class="g">
@@ -140,13 +142,23 @@ function showMine(){
     if(i&&SIG[i.dataset.k])box.insertAdjacentHTML('beforeend','<div class="mute">'+line(i.dataset.k)+'</div>');
   }
 }
+function analyseOne(){
+  const k=$('find').value.trim().toUpperCase(),x=SIG[k];
+  if(!k){$('deep').innerHTML='';return}
+  if(!x||!x.d){$('deep').innerHTML='<p class="bad">এই code-এর analysis নেই। বানান দেখুন, অথবা history কম।</p>';return}
+  const d=x.d,px=DSE[k],lo=Math.min(...d.c),hi=Math.max(...d.c);
+  const pts=d.c.map((v,i)=>(i*300/(d.c.length-1)).toFixed(1)+','+(95-(v-lo)*90/((hi-lo)||1)).toFixed(1)).join(' ');
+  const rows=[['এখনকার দাম',tk(px)],['১ সপ্তাহ / ১ মাস / ৩ মাস',d.w+'% / '+d.m+'% / '+d.q+'%'],['২০ / ৫০ দিনের গড়',d.s20+' / '+d.s50],['১ বছরে সর্বনিম্ন / সর্বোচ্চ',d.lo+' / '+d.hi],['২০ দিনের support / resistance',d.sup+' / '+d.res],['Volume (গড়ের তুলনায়)',d.vol+' গুণ'],['কিনলে stop / target',(px*0.92).toFixed(1)+' / '+(px*1.16).toFixed(1)],['এই শেয়ারে নিয়মটির অতীত',d.n?d.n+' বারে '+d.win+' বার লাভ, গড় '+d.avg+'%':'কোনো trade হয়নি']];
+  $('deep').innerHTML='<p>'+line(k)+'</p><svg viewBox="0 0 300 100" style="width:100%" role="img" aria-label="৯০ দিনের দাম"><polyline fill="none" stroke="var(--acc)" stroke-width="1.5" points="'+pts+'"/></svg><div class="mute">শেষ '+d.c.length+' trading দিন: '+lo+' থেকে '+hi+'</div>'+rows.map(r=>'<div><span class="mute">'+r[0]+':</span> <b>'+r[1]+'</b></div>').join('')+(d.n<10?'<p class="mute">অতীতের trade খুব কম, এই শতাংশে ভরসা করবেন না।</p>':'');
+}
+$('find').oninput=analyseOne;
 const base=draw;draw=()=>{base();showMine()};
 $('s').onchange=()=>{const v=DSE[$('s').value.trim().toUpperCase()];$('p').value=v||'';$('info').innerHTML=line($('s').value.trim().toUpperCase())};
 fetch('https://raw.githubusercontent.com/muradhelp360-afk/dss/main/prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
   DSE=d.prices;SIG=d.signals||{};
   for(const k in holdings())if(DSE[k])S.px[k]=DSE[k];
   $('upd').textContent='শেষ update: '+d.updated;
-  save();showSignals(d.stats);draw();
+  save();showSignals(d.stats);draw();analyseOne();
 }).catch(()=>{});
 </script>
 </body>
