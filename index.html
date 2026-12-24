@@ -123,7 +123,7 @@ $('r').value=S.rate;draw();
 
 let DSE={};
 $('s').onchange=()=>{const v=DSE[$('s').value.trim().toUpperCase()];$('p').value=v||''};
-fetch('prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
+fetch('https://raw.githubusercontent.com/muradhelp360-afk/dss/main/prices.json',{cache:'no-store'}).then(r=>r.ok?r.json():Promise.reject()).then(d=>{
   DSE=d.prices;
   for(const k in holdings())if(DSE[k])S.px[k]=DSE[k];
   $('upd').textContent='শেষ update: '+d.updated;
